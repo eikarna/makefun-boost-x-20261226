@@ -1,25 +1,84 @@
-// A working entry for a make.fun boost-posts bounty (Node 22, standard library only): it copies POSTS.json from the
-// repository root to /output/POSTS.json and exits 0, which is all the program has to do. The entry is the posts
-// themselves: posts of your own on X, all from one account, each quoting or replying directly to a different one of
-// make.fun's newest posts on x.com/makefunai, make.fun or @makefunai and your play code in each one's own words; the
-// house reads POSTS.json from the repository, and their reposts, quotes and likes from X. Nothing this program writes is scored.
-//
-// The POSTS.json this starter ships holds a placeholder address, so the house refuses it as it stands, before grading.
-// Replace it with your posts' addresses before you submit.
-//
-// Outside the grader's container, MAKEFUN_BOT_DIR and MAKEFUN_OUTPUT_DIR stand in for /bot and /output:
-//   mkdir -p out && MAKEFUN_BOT_DIR=. MAKEFUN_OUTPUT_DIR=out node main.ts
-
-import { copyFileSync, mkdirSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-const BOT_DIR = process.env.MAKEFUN_BOT_DIR ?? '/bot';
-const OUTPUT_DIR = process.env.MAKEFUN_OUTPUT_DIR ?? '/output';
+interface PostsPayload {
+  posts: string[];
+}
 
-mkdirSync(OUTPUT_DIR, { recursive: true });
-try {
-  copyFileSync(join(BOT_DIR, 'POSTS.json'), join(OUTPUT_DIR, 'POSTS.json'));
-} catch (err) {
-  console.error(`POSTS.json could not be copied from ${BOT_DIR}: ${(err as Error).message}`);
+const POST_URL_RE = /^https:\/\/x\.com\/([A-Za-z0-9_]{1,15})\/status\/(\d+)$/;
+
+function fail(message: string): never {
+  console.error(message);
   process.exit(1);
 }
+
+function validatePosts(raw: unknown): string[] {
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) {
+    fail('Invalid POSTS.json: expected a JSON object.');
+  }
+
+  const candidate = (raw as { posts?: unknown }).posts;
+  if (!Array.isArray(candidate)) {
+    fail('Invalid POSTS.json: "posts" must be an array.');
+  }
+
+  if (candidate.length < 1 || candidate.length > 4) {
+    fail(`Invalid POSTS.json: "posts" must contain 1 to 4 entries (got ${candidate.length}).`);
+  }
+
+  const seenPosts = new Set<string>();
+  let expectedHandle: string | null = null;
+  const validated: string[] = [];
+
+  for (let i = 0; i < candidate.length; i++) {
+    const item = candidate[i];
+    if (typeof item !== 'string') {
+      fail(`Invalid POSTS.json: posts[${i}] must be a string.`);
+    }
+
+    const match = POST_URL_RE.exec(item);
+    if (!match) {
+      fail(`Invalid POSTS.json: posts[${i}] must match https://x.com/<handle>/status/<digits> (got "${item}").`);
+    }
+
+    const handle = match[1].toLowerCase();
+    if (expectedHandle === null) {
+      expectedHandle = handle;
+    } else if (handle !== expectedHandle) {
+      fail(`Invalid POSTS.json: all posts must share a single X handle (expected "@${expectedHandle}", got "@${handle}").`);
+    }
+
+    const canonicalKey = `${handle}/${match[2]}`;
+    if (seenPosts.has(canonicalKey)) {
+      fail(`Invalid POSTS.json: duplicate post URL "${item}".`);
+    }
+    seenPosts.add(canonicalKey);
+    validated.push(item);
+  }
+
+  return validated;
+}
+
+const botDir = process.env.MAKEFUN_BOT_DIR || '/bot';
+const outputDir = process.env.MAKEFUN_OUTPUT_DIR || '/output';
+const inputPath = join(botDir, 'POSTS.json');
+const outputPath = join(outputDir, 'POSTS.json');
+
+let parsed: unknown;
+try {
+  parsed = JSON.parse(readFileSync(inputPath, 'utf8'));
+} catch (err) {
+  fail(`Failed to read ${inputPath}: ${(err as Error).message}`);
+}
+
+const posts = validatePosts(parsed);
+const payload: PostsPayload = { posts };
+
+try {
+  mkdirSync(outputDir, { recursive: true });
+  writeFileSync(outputPath, `${JSON.stringify(payload, null, 2)}\n`, 'utf8');
+} catch (err) {
+  fail(`Failed to write ${outputPath}: ${(err as Error).message}`);
+}
+
+console.log(`Emitted ${posts.length} validated post(s) to ${outputPath}.`);
