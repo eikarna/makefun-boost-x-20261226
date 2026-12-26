@@ -1,3 +1,18 @@
+# make.fun boost-x-daily-20261225-2000 Entry
+
+Submission repository for the `make.fun` `boost-x-daily-20261225-2000` bounty.
+
+## Entry Summary
+
+- **Bounty:** `boost-x-daily-20261225-2000`
+- **X Account:** `@nixesey`
+- **Submitted Posts (`POSTS.json`):**
+  - `https://x.com/nixesey/status/2136745865448759694` (quotes `https://x.com/makefunai/status/2135383758165700942`)
+  - `https://x.com/nixesey/status/2136759045923221806` (quotes `https://x.com/makefunai/status/2135286657523802336`)
+- **Runner (`main.ts`):** Copies `POSTS.json` from `MAKEFUN_BOT_DIR` (default `/bot`) to `MAKEFUN_OUTPUT_DIR` (default `/output`) and exits `0`.
+
+---
+
 # A make.fun boost-posts starter
 
 A working entry for one of make.fun's bounties for boosting make.fun's newest posts on X: you make up to 4 posts of
